@@ -4,8 +4,8 @@ App de barre des menus qui affiche CPU, mémoire et température en un seul él�
 remplacement de Stats qui en prenait trois. Un seul fichier Swift (`Sources/main.swift`), sans
 projet Xcode, sur le même modèle que `~/dev/alex/backpack`.
 
-- **L'affichage** : CPU et RAM sur deux lignes, la température du cœur le plus chaud à côté,
-  rafraîchis toutes les 2 secondes. Image modèle à largeur fixe, pour que l'élément ne bouge pas.
+- **L'affichage** : trois lignes empilées, C pour le CPU, R pour la RAM, T pour la température
+  du cœur le plus chaud, rafraîchies toutes les 2 secondes. Image modèle à largeur fixe, pour que l'élément ne bouge pas.
   Le clic donne le détail : mémoire en Go, température de la batterie.
 - **Les mesures suivent Stats**, vérifié côte à côte : la RAM avec la même formule (actives,
   inactives, spéculatives, câblées et compressées, moins purgeables et externes), la

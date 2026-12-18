@@ -1,6 +1,6 @@
 // Vitals : CPU, mémoire et température du Mac dans un seul élément de la barre des menus, en
-// remplacement de Stats qui en prenait trois. CPU et RAM sur deux lignes, la température du cœur
-// le plus chaud à côté ; un clic donne le détail.
+// remplacement de Stats qui en prenait trois. CPU, RAM et température du cœur le plus chaud sur
+// trois lignes empilées ; un clic donne le détail.
 import AppKit
 import IOKit
 import ServiceManagement
@@ -143,31 +143,36 @@ struct Snapshot {
 }
 
 enum MenuBarText {
-    /// CPU et RAM sur deux lignes, libellés estompés ; la température à droite, plus grande.
-    /// Image modèle : macOS la teinte en blanc ou en noir selon la barre.
+    /// Trois lignes empilées, CPU, RAM et température, chacune précédée de sa lettre estompée
+    /// (C, R, T). Image modèle : macOS la teinte en blanc ou en noir selon la barre.
     static func image(_ snapshot: Snapshot) -> NSImage {
+        let height = NSStatusBar.system.thickness
         let label: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 8, weight: .semibold),
-            .foregroundColor: NSColor.black.withAlphaComponent(0.55),
+            .font: NSFont.monospacedSystemFont(ofSize: 7, weight: .bold),
+            .foregroundColor: NSColor.black.withAlphaComponent(0.5),
         ]
-        let value: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)]
-        let big: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)]
-        let cpu = percent(snapshot.cpu), ram = percent(snapshot.memoryRatio)
-        let temperature = snapshot.cpuTemperature.map { "\(Int($0.rounded()))°" } ?? "–°"
-        // Largeurs fixes, pour que l'élément ne bouge pas quand les chiffres changent.
-        let labelWidth: CGFloat = 20, valueWidth = ("100%" as NSString).size(withAttributes: value).width
-        let tempWidth = ("100°" as NSString).size(withAttributes: big).width
-        let width = ceil(labelWidth + valueWidth + 4 + tempWidth)
-        let image = NSImage(size: NSSize(width: width, height: 22), flipped: false) { _ in
-            ("CPU" as NSString).draw(at: NSPoint(x: 0, y: 11.5), withAttributes: label)
-            ("RAM" as NSString).draw(at: NSPoint(x: 0, y: 1.5), withAttributes: label)
-            (cpu as NSString).draw(at: NSPoint(x: labelWidth, y: 11), withAttributes: value)
-            (ram as NSString).draw(at: NSPoint(x: labelWidth, y: 1), withAttributes: value)
-            (temperature as NSString).draw(at: NSPoint(x: labelWidth + valueWidth + 4, y: 3.5), withAttributes: big)
+        let value: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 7.5, weight: .semibold)]
+        let rows = [
+            ("C", percent(snapshot.cpu)),
+            ("R", percent(snapshot.memoryRatio)),
+            ("T", snapshot.cpuTemperature.map { "\(Int($0.rounded()))°" } ?? "–"),
+        ]
+        // Largeur fixe, calée sur la valeur la plus longue possible, pour que l'élément ne bouge pas.
+        let labelWidth = ("C" as NSString).size(withAttributes: label).width + 1.5
+        let width = ceil(labelWidth + ("100%" as NSString).size(withAttributes: value).width)
+        let lineHeight = (value[.font] as! NSFont).boundingRectForFont.height
+        let step = min(lineHeight - 1, height / 3)
+        let top = (height + step * 3) / 2 - step
+        let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
+            for (index, (letter, text)) in rows.enumerated() {
+                let y = top - CGFloat(index) * step - 1
+                (letter as NSString).draw(at: NSPoint(x: 0, y: y + 0.5), withAttributes: label)
+                (text as NSString).draw(at: NSPoint(x: labelWidth, y: y), withAttributes: value)
+            }
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "CPU \(cpu), RAM \(ram), \(temperature)"
+        image.accessibilityDescription = rows.map { "\($0.0) \($0.1)" }.joined(separator: ", ")
         return image
     }
 
