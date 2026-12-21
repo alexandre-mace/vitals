@@ -1,9 +1,9 @@
 // Vitals : CPU, mémoire et température du Mac dans un seul élément de la barre des menus, en
 // remplacement de Stats qui en prenait trois. CPU, RAM et température du cœur le plus chaud sur
-// trois lignes empilées ; un clic donne le détail.
+// trois lignes empilées ; un clic donne le détail. Le module sert l'app autonome et l'app Tray,
+// qui regroupe les outils sous une seule icône.
 import AppKit
 import IOKit
-import ServiceManagement
 
 let refreshInterval: TimeInterval = 2
 
@@ -181,16 +181,18 @@ enum MenuBarText {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let menu = NSMenu()
+/// L'outil, sans élément de barre des menus : l'app qui l'accueille affiche `image` et ajoute
+/// `menuItems()` à son menu.
+public final class VitalsTool: NSObject {
+    /// Appelé à chaque nouvelle mesure, pour redessiner l'icône.
+    public var onChange: (() -> Void)?
     private let smc = SMC()
     private var snapshot = Snapshot()
     private var timer: Timer?
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        menu.delegate = self
-        statusItem.menu = menu
+    public override init() { super.init() }
+
+    public func start() {
         _ = Metrics.cpuLoad()
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: refreshInterval, repeats: true) { [weak self] _ in
@@ -199,44 +201,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         timer?.tolerance = 0.5
     }
 
+    public var image: NSImage { MenuBarText.image(snapshot) }
+
     private func refresh() {
         snapshot = Snapshot(
             cpu: Metrics.cpuLoad() ?? snapshot.cpu,
             memory: Metrics.memory(),
             cpuTemperature: smc?.hottestCPU(),
             batteryTemperature: smc?.temperature("TB0T") ?? smc?.temperature("TB1T"))
-        statusItem.button?.image = MenuBarText.image(snapshot)
+        onChange?()
     }
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
+    public func menuItems() -> [NSMenuItem] {
         let gb = { (bytes: Double) in String(format: "%.1f", bytes / 1_073_741_824).replacingOccurrences(of: ".", with: ",") }
-        info("Processeur : \(MenuBarText.percent(snapshot.cpu))")
+        var lines = ["Processeur : \(MenuBarText.percent(snapshot.cpu))"]
         if let memory = snapshot.memory {
-            info("Mémoire : \(gb(memory.used)) Go sur \(gb(memory.total)) Go (\(MenuBarText.percent(snapshot.memoryRatio)))")
+            lines.append("Mémoire : \(gb(memory.used)) Go sur \(gb(memory.total)) Go (\(MenuBarText.percent(snapshot.memoryRatio)))")
         }
-        if let value = snapshot.cpuTemperature { info("Cœur le plus chaud : \(Int(value.rounded())) °C") }
-        if let value = snapshot.batteryTemperature { info("Batterie : \(Int(value.rounded())) °C") }
-
-        menu.addItem(.separator())
-        menu.addItem(item("Ouvrir le Moniteur d'activité", #selector(openActivityMonitor)))
-        let login = item("Ouvrir à la connexion", #selector(toggleLoginItem))
-        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        menu.addItem(login)
-        menu.addItem(.separator())
-        menu.addItem(item("Quitter Vitals", #selector(quitClicked)))
-    }
-
-    private func info(_ title: String) {
-        let entry = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        entry.isEnabled = false
-        menu.addItem(entry)
-    }
-
-    private func item(_ title: String, _ action: Selector) -> NSMenuItem {
-        let entry = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        entry.target = self
-        return entry
+        if let value = snapshot.cpuTemperature { lines.append("Cœur le plus chaud : \(Int(value.rounded())) °C") }
+        if let value = snapshot.batteryTemperature { lines.append("Batterie : \(Int(value.rounded())) °C") }
+        var items = lines.map { title in
+            let entry = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            entry.isEnabled = false
+            return entry
+        }
+        let monitor = NSMenuItem(title: "Ouvrir le Moniteur d'activité", action: #selector(openActivityMonitor), keyEquivalent: "")
+        monitor.target = self
+        items.append(monitor)
+        return items
     }
 
     @objc private func openActivityMonitor() {
@@ -244,24 +236,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             at: URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"),
             configuration: NSWorkspace.OpenConfiguration())
     }
-
-    @objc private func toggleLoginItem() {
-        let service = SMAppService.mainApp
-        do {
-            if service.status == .enabled { try service.unregister() } else { try service.register() }
-        } catch {
-            let alert = NSAlert()
-            alert.messageText = "Impossible de changer l'ouverture à la connexion"
-            alert.informativeText = error.localizedDescription
-            alert.runModal()
-        }
-    }
-
-    @objc private func quitClicked() { NSApp.terminate(nil) }
 }
-
-let app = NSApplication.shared
-let delegate = AppDelegate()
-app.delegate = delegate
-app.setActivationPolicy(.accessory)
-app.run()

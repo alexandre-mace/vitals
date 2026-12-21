@@ -8,7 +8,8 @@ CONTENTS="$APP/Contents"
 
 rm -rf "$APP"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources"
-swiftc -swift-version 5 -O -o "$CONTENTS/MacOS/Vitals" Sources/main.swift
+swift build -c release --product Vitals
+cp .build/release/Vitals "$CONTENTS/MacOS/Vitals"
 rm -rf build/AppIcon.iconset
 swift Tools/make-icon.swift build/AppIcon.iconset
 iconutil -c icns -o "$CONTENTS/Resources/AppIcon.icns" build/AppIcon.iconset

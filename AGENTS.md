@@ -1,8 +1,9 @@
 # Vitals
 
 App de barre des menus qui affiche CPU, mémoire et température en un seul élément, en
-remplacement de Stats qui en prenait trois. Un seul fichier Swift (`Sources/main.swift`), sans
-projet Xcode, sur le même modèle que `~/dev/alex/backpack`.
+remplacement de Stats qui en prenait trois. Un paquet Swift sans projet Xcode : le module `VitalsKit` (`Sources/VitalsKit/`) porte tout l'outil, l'app
+autonome (`Sources/Vitals/main.swift`) l'affiche seule, et l'app Tray (`~/dev/alex/tray`) le
+regroupe avec les autres sous une seule icône.
 
 - **L'affichage** : trois lignes empilées, C pour le CPU, R pour la RAM, T pour la température
   du cœur le plus chaud, rafraîchies toutes les 2 secondes. Image modèle à largeur fixe, pour que l'élément ne bouge pas.
@@ -15,4 +16,5 @@ projet Xcode, sur le même modèle que `~/dev/alex/backpack`.
   `SMCKeyData_t` fait 80 octets, et Swift n'ajoute pas les octets de remplissage d'une structure
   imbriquée, d'où le `pad` explicite de `KeyInfo`.
 - **Construire** : `./build-app.sh` (dans `build/`) ou `./build-app.sh --install`
-  (copie dans `/Applications` et relance).
+  (copie dans `/Applications` et relance). Un changement du module se publie dans Tray en
+  reconstruisant Tray.
