@@ -212,28 +212,98 @@ public final class VitalsTool: NSObject {
         onChange?()
     }
 
+    /// Le bloc des mesures, lisible (une ligne qu'on ne peut pas cliquer est grisée par macOS,
+    /// d'où une vue), puis l'ouverture du Moniteur d'activité.
     public func menuItems() -> [NSMenuItem] {
-        let gb = { (bytes: Double) in String(format: "%.1f", bytes / 1_073_741_824).replacingOccurrences(of: ".", with: ",") }
-        var lines = ["Processeur : \(MenuBarText.percent(snapshot.cpu))"]
-        if let memory = snapshot.memory {
-            lines.append("Mémoire : \(gb(memory.used)) Go sur \(gb(memory.total)) Go (\(MenuBarText.percent(snapshot.memoryRatio)))")
-        }
-        if let value = snapshot.cpuTemperature { lines.append("Cœur le plus chaud : \(Int(value.rounded())) °C") }
-        if let value = snapshot.batteryTemperature { lines.append("Batterie : \(Int(value.rounded())) °C") }
-        var items = lines.map { title in
-            let entry = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-            entry.isEnabled = false
-            return entry
-        }
-        let monitor = NSMenuItem(title: "Ouvrir le Moniteur d'activité", action: #selector(openActivityMonitor), keyEquivalent: "")
+        let card = NSMenuItem()
+        card.view = VitalsCard(snapshot)
+        let monitor = NSMenuItem(title: "Moniteur d'activité", action: #selector(openActivityMonitor), keyEquivalent: "")
         monitor.target = self
-        items.append(monitor)
-        return items
+        monitor.image = NSImage(systemSymbolName: "chart.bar.xaxis", accessibilityDescription: nil)
+        return [card, monitor]
     }
 
     @objc private func openActivityMonitor() {
         NSWorkspace.shared.openApplication(
             at: URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"),
             configuration: NSWorkspace.OpenConfiguration())
+    }
+}
+
+/// Le détail des mesures dans le menu : processeur et mémoire avec une barre, températures sur
+/// une ligne.
+final class VitalsCard: NSView {
+    init(_ snapshot: Snapshot) {
+        super.init(frame: .zero)
+        let gb = { (bytes: Double) in String(format: "%.1f", bytes / 1_073_741_824).replacingOccurrences(of: ".", with: ",") }
+        var rows: [[NSView]] = [
+            [label("Processeur"), Bar(snapshot.cpu), value(VitalsCard.percent(snapshot.cpu))],
+            [label("Mémoire"), Bar(snapshot.memoryRatio),
+             value(snapshot.memory.map { "\(gb($0.used)) / \(gb($0.total)) Go" } ?? "–")],
+        ]
+        let temperatures = [
+            snapshot.cpuTemperature.map { "cœur \(Int($0.rounded())) °C" },
+            snapshot.batteryTemperature.map { "batterie \(Int($0.rounded())) °C" },
+        ].compactMap { $0 }
+        if !temperatures.isEmpty {
+            rows.append([label("Température"), value(temperatures.joined(separator: ", ")), NSGridCell.emptyContentView])
+        }
+        let grid = NSGridView(views: rows)
+        grid.columnSpacing = 10
+        grid.rowSpacing = 8
+        grid.yPlacement = .center
+        grid.column(at: 1).width = 110
+        grid.column(at: 2).xPlacement = .trailing
+        if rows.count == 3 { grid.cell(atColumnIndex: 1, rowIndex: 2).row?.mergeCells(in: NSRange(location: 1, length: 2)) }
+        grid.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(grid)
+        NSLayoutConstraint.activate([
+            grid.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 22),
+            grid.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            grid.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            grid.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+        ])
+        setFrameSize(fittingSize)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    static func percent(_ ratio: Double?) -> String {
+        ratio.map { "\(Int(($0 * 100).rounded()))\u{202F}%" } ?? "–"
+    }
+
+    private func label(_ text: String) -> NSTextField {
+        let field = NSTextField(labelWithString: text)
+        field.font = .menuFont(ofSize: 0)
+        return field
+    }
+
+    private func value(_ text: String) -> NSTextField {
+        let field = NSTextField(labelWithString: text)
+        field.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        field.textColor = .secondaryLabelColor
+        return field
+    }
+
+    /// Jauge arrondie : verte, orange au-delà de 80 %, rouge au-delà de 90 %.
+    final class Bar: NSView {
+        private let ratio: Double?
+        init(_ ratio: Double?) {
+            self.ratio = ratio
+            super.init(frame: NSRect(x: 0, y: 0, width: 110, height: 6))
+        }
+        required init?(coder: NSCoder) { fatalError() }
+        override var intrinsicContentSize: NSSize { NSSize(width: 110, height: 6) }
+        override func draw(_ dirtyRect: NSRect) {
+            let track = NSBezierPath(roundedRect: bounds, xRadius: 3, yRadius: 3)
+            NSColor.quaternaryLabelColor.setFill()
+            track.fill()
+            guard let ratio else { return }
+            let clamped = min(max(ratio, 0), 1)
+            (clamped > 0.9 ? NSColor.systemRed : clamped > 0.8 ? NSColor.systemOrange : NSColor.systemGreen).setFill()
+            var fill = bounds
+            fill.size.width = max(bounds.height, bounds.width * clamped)
+            NSBezierPath(roundedRect: fill, xRadius: 3, yRadius: 3).fill()
+        }
     }
 }
