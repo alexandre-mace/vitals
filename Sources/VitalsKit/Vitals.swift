@@ -216,14 +216,17 @@ public final class VitalsTool: NSObject {
     /// d'où une vue), puis l'ouverture du Moniteur d'activité.
     public func menuItems() -> [NSMenuItem] {
         let card = NSMenuItem()
-        card.view = VitalsCard(snapshot)
+        card.view = self.card(width: 0)
         let monitor = NSMenuItem(title: "Moniteur d'activité", action: #selector(openActivityMonitor), keyEquivalent: "")
         monitor.target = self
         monitor.image = NSImage(systemSymbolName: "chart.bar.xaxis", accessibilityDescription: nil)
         return [card, monitor]
     }
 
-    @objc private func openActivityMonitor() {
+    /// Le bloc des mesures, à la largeur demandée (ou à sa largeur naturelle).
+    public func card(width: CGFloat) -> NSView { VitalsCard(snapshot, width: width) }
+
+    @objc public func openActivityMonitor() {
         NSWorkspace.shared.openApplication(
             at: URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"),
             configuration: NSWorkspace.OpenConfiguration())
@@ -233,7 +236,7 @@ public final class VitalsTool: NSObject {
 /// Le détail des mesures dans le menu : processeur et mémoire avec une barre, températures sur
 /// une ligne.
 final class VitalsCard: NSView {
-    init(_ snapshot: Snapshot) {
+    init(_ snapshot: Snapshot, width: CGFloat) {
         super.init(frame: .zero)
         let gb = { (bytes: Double) in String(format: "%.1f", bytes / 1_073_741_824).replacingOccurrences(of: ".", with: ",") }
         var rows: [[NSView]] = [
@@ -258,12 +261,13 @@ final class VitalsCard: NSView {
         grid.translatesAutoresizingMaskIntoConstraints = false
         addSubview(grid)
         NSLayoutConstraint.activate([
-            grid.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 22),
-            grid.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            grid.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            grid.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
             grid.topAnchor.constraint(equalTo: topAnchor, constant: 4),
             grid.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
         ])
-        setFrameSize(fittingSize)
+        let natural = fittingSize
+        setFrameSize(NSSize(width: max(natural.width, width), height: natural.height))
     }
 
     required init?(coder: NSCoder) { fatalError() }
